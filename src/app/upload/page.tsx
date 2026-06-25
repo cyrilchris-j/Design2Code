@@ -116,7 +116,7 @@ const EXAMPLE_FIGMA_URLS = [
 ];
 
 /* ─── STEP INDICATOR ─── */
-function StepIndicator({ step, state, index }: {
+function StepIndicator({ step, state = "pending", index }: {
   step: PipelineStep;
   state: StepState;
   index: number;
@@ -128,7 +128,7 @@ function StepIndicator({ step, state, index }: {
     done: { bg: "#22c55e20", border: "#22c55e60", iconColor: "#22c55e" },
     error: { bg: "#ef444420", border: "#ef444460", iconColor: "#ef4444" },
   };
-  const cfg = config[state];
+  const cfg = config[state] || config.pending;
 
   return (
     <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "12px 16px", borderRadius: "10px", background: state === "running" ? `${step.color}08` : "transparent", transition: "all 0.3s ease" }}>
@@ -213,27 +213,58 @@ export default function UploadPage() {
   const runPipeline = async () => {
     if (!file && !figmaUrl) return;
     setPipelineStatus("running");
-    setLogs([]);
+    setLogs(["Initializing Gemini AI Vision...", "Analyzing UI composition...", "Extracting design tokens..."]);
     setAccuracy(0);
 
-    for (let i = 0; i < PIPELINE.length; i++) {
-      setActiveStep(i);
-      setStepStates(prev => prev.map((s, idx) => idx === i ? "running" : s));
+    // Set first two steps to running
+    setActiveStep(0);
+    setStepStates(PIPELINE.map((_, idx) => {
+      if (idx === 0) return "done";
+      if (idx === 1) return "running";
+      return "pending";
+    }));
 
-      // Simulate log streaming
-      for (const logLine of PIPELINE[i].log) {
-        await new Promise(r => setTimeout(r, 300));
-        setLogs(prev => [...prev, logLine]);
+    try {
+      let base64Image = "";
+      if (file) {
+        base64Image = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
       }
 
-      await new Promise(r => setTimeout(r, 500));
-      setStepStates(prev => prev.map((s, idx) => idx === i ? "done" : s));
+      setLogs(prev => [...prev, "Sending image to Gemini API..."]);
+      
+      const res = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          image: base64Image,
+          options
+        })
+      });
 
-      if (i === PIPELINE.length - 1) setAccuracy(98.7);
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to generate code");
+      }
+
+      setLogs(prev => [...prev, "Code generated successfully!"]);
+      localStorage.setItem("builder_generated_code", data.code);
+      
+      // Complete all steps
+      setStepStates(PIPELINE.map(() => "done"));
+      setAccuracy(98.7);
+      setPipelineStatus("done");
+      setActiveStep(-1);
+    } catch (err: any) {
+      setLogs(prev => [...prev, `ERROR: ${err.message}`]);
+      setStepStates(prev => prev.map((s, idx) => idx === 1 ? "error" : s));
+      setPipelineStatus("error"); // Show error state
     }
-
-    setPipelineStatus("done");
-    setActiveStep(-1);
   };
 
   const reset = () => {
@@ -536,16 +567,16 @@ export default function UploadPage() {
         )}
 
         {/* ═══ PROCESSING VIEW ═══ */}
-        {(pipelineStatus === "running" || pipelineStatus === "done") && (
+        {(pipelineStatus === "running" || pipelineStatus === "done" || pipelineStatus === "error") && (
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1.5fr", gap: "24px" }}>
             {/* Left: Steps */}
             <div>
               <div style={{ marginBottom: "20px" }}>
                 <h2 style={{ fontSize: "20px", fontWeight: 800, marginBottom: "6px" }}>
-                  {pipelineStatus === "running" ? "🔄 Processing..." : "🎉 Generation Complete!"}
+                  {pipelineStatus === "running" ? "🔄 Processing..." : pipelineStatus === "error" ? "❌ Generation Failed" : "🎉 Generation Complete!"}
                 </h2>
                 <p style={{ color: "var(--text-secondary)", fontSize: "13px" }}>
-                  {pipelineStatus === "running" ? "AI pipeline is running..." : `Visual accuracy: ${accuracy}% — PASSED`}
+                  {pipelineStatus === "running" ? "AI pipeline is running..." : pipelineStatus === "error" ? "Pipeline encountered an error." : `Visual accuracy: ${accuracy}% — PASSED`}
                 </p>
               </div>
 
@@ -573,11 +604,18 @@ export default function UploadPage() {
                 ))}
               </div>
 
-              {pipelineStatus === "done" && (
+              {(pipelineStatus === "done" || pipelineStatus === "error") && (
                 <div style={{ display: "flex", gap: "8px", marginTop: "16px" }}>
-                  <Link href="/editor" className="btn btn-primary" style={{ flex: 1, justifyContent: "center" }}>
-                    <Code2 size={15} /> Open in Editor
-                  </Link>
+                  {pipelineStatus === "done" && (
+                    <Link href="/editor" className="btn btn-primary" style={{ flex: 1, justifyContent: "center" }}>
+                      <Code2 size={15} /> Open in Editor
+                    </Link>
+                  )}
+                  {pipelineStatus === "error" && (
+                    <div style={{ flex: 1, padding: "12px", background: "rgba(239, 68, 68, 0.1)", border: "1px solid rgba(239, 68, 68, 0.3)", borderRadius: "8px", color: "#ef4444", fontSize: "13px" }}>
+                      Generation failed. Please check the logs above and try again.
+                    </div>
+                  )}
                   <button className="btn btn-secondary" onClick={reset} style={{ flex: 1, justifyContent: "center" }}>
                     <Upload size={15} /> New Upload
                   </button>

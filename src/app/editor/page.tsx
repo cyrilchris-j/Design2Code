@@ -309,7 +309,8 @@ function SyntaxHighlight({ code }: { code: string }) {
 
 /* ─── MAIN EDITOR ─── */
 export default function EditorPage() {
-  const [activeFile, setActiveFile] = useState<keyof typeof GENERATED_FILES>("app");
+  const [files, setFiles] = useState<Record<string, { name: string; lang: string; code: string }>>(GENERATED_FILES);
+  const [activeFile, setActiveFile] = useState<string>("app");
   const [activeTab, setActiveTab] = useState<"code" | "preview" | "qa">("code");
   const [viewport, setViewport] = useState<Viewport>("desktop");
   const [copied, setCopied] = useState(false);
@@ -319,7 +320,21 @@ export default function EditorPage() {
   const [isDeployModalOpen, setIsDeployModalOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
 
-  const currentFile = GENERATED_FILES[activeFile];
+  useEffect(() => {
+    const savedCode = localStorage.getItem("builder_generated_code");
+    if (savedCode) {
+      setFiles({
+        index: {
+          name: "index.html",
+          lang: "html",
+          code: savedCode,
+        }
+      });
+      setActiveFile("index");
+    }
+  }, []);
+
+  const currentFile = files[activeFile] || Object.values(files)[0];
 
   const copyCode = async () => {
     await navigator.clipboard.writeText(currentFile.code);
@@ -420,10 +435,10 @@ export default function EditorPage() {
             </span>
           </div>
           <div style={{ flex: 1, overflowY: "auto", padding: "8px" }}>
-            {Object.entries(GENERATED_FILES).map(([key, file]) => (
+            {Object.entries(files).map(([key, file]) => (
               <button
                 key={key}
-                onClick={() => setActiveFile(key as keyof typeof GENERATED_FILES)}
+                onClick={() => setActiveFile(key)}
                 style={{
                   width: "100%", textAlign: "left", padding: "7px 10px",
                   borderRadius: "6px", border: "none", cursor: "pointer",
@@ -574,61 +589,12 @@ export default function EditorPage() {
                     </div>
                   </div>
                   {/* Preview content */}
-                  <div style={{ padding: "32px", minHeight: "400px" }}>
-                    {/* Simulated rendered component */}
-                    <div style={{
-                      padding: "12px 20px", background: "rgba(10,10,26,0.8)",
-                      borderBottom: "1px solid rgba(255,255,255,0.05)",
-                      display: "flex", alignItems: "center", justifyContent: "space-between",
-                      marginBottom: "40px", borderRadius: "8px"
-                    }}>
-                      <span style={{ fontWeight: 700, fontSize: "14px" }}>⚡ AcmeCorp</span>
-                      <div style={{ display: "flex", gap: "16px" }}>
-                        {["Features", "Pricing", "About"].map(l => (
-                          <span key={l} style={{ fontSize: "13px", color: "var(--text-muted)" }}>{l}</span>
-                        ))}
-                      </div>
-                      <span style={{
-                        padding: "6px 14px", borderRadius: "6px", fontSize: "12px",
-                        fontWeight: 600, background: "linear-gradient(135deg, #6366f1, #d946ef)",
-                        color: "white"
-                      }}>Get Started</span>
-                    </div>
-
-                    <div style={{ textAlign: "center", padding: "20px 0 40px" }}>
-                      <div style={{
-                        display: "inline-block", padding: "4px 14px",
-                        borderRadius: "99px", background: "rgba(99,102,241,0.15)",
-                        fontSize: "12px", color: "var(--brand-300)",
-                        marginBottom: "16px", border: "1px solid rgba(99,102,241,0.2)"
-                      }}>
-                        ✨ AI-powered features
-                      </div>
-                      <div style={{ fontSize: "clamp(24px, 4vw, 48px)", fontWeight: 900, letterSpacing: "-0.02em", marginBottom: "12px" }}>
-                        Build products your{" "}
-                        <span style={{ background: "linear-gradient(135deg, #818cf8, #e879f9)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
-                          users love
-                        </span>
-                      </div>
-                      <p style={{ color: "var(--text-secondary)", fontSize: "15px", marginBottom: "24px" }}>
-                        The all-in-one platform for modern product teams.
-                      </p>
-                      <div style={{ display: "flex", gap: "10px", justifyContent: "center" }}>
-                        <span style={{ padding: "10px 20px", borderRadius: "8px", background: "linear-gradient(135deg, #6366f1, #d946ef)", fontSize: "13px", fontWeight: 600, color: "white" }}>
-                          Get started free →
-                        </span>
-                        <span style={{ padding: "10px 20px", borderRadius: "8px", border: "1px solid var(--border-3)", fontSize: "13px", color: "var(--text-secondary)" }}>
-                          View demo
-                        </span>
-                      </div>
-                    </div>
-
-                    <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "8px", marginTop: "16px" }}>
-                      <span className="badge badge-success" style={{ fontSize: "12px" }}>
-                        <CheckCircle2 size={11} /> 98.7% match
-                      </span>
-                      <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>Live Preview</span>
-                    </div>
+                  <div style={{ display: "flex", flexDirection: "column", height: "600px" }}>
+                    <iframe 
+                      srcDoc={currentFile.code}
+                      style={{ flex: 1, width: "100%", border: "none", background: "white" }} 
+                      title="Live Preview"
+                    />
                   </div>
                 </div>
               </div>
